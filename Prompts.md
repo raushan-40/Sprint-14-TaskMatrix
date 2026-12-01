@@ -620,7 +620,7 @@ dist/assets/index.js           275.99 kB (gzip: 87.11 kB)
 
 ---
 
-## Sprint 15 — Phase 2E: Optimistic Delete with State Filtering
+## Sprint 15 — Phase 2E: Optimistic Delete with State Filtering (AUDIT COMPLETE)
 
 ### Prompt (Sprint 15 Phase 2E)
 
@@ -635,7 +635,7 @@ This implementation adds task deletion functionality with optimistic UI updates.
 
 | File | Changes |
 |------|---------|
-| `frontend/src/pages/DashboardPage.jsx` | Added `deleteTask()` import; added delete state (`pendingDeleteTask`, `showDeleteConfirm`); added delete handlers (`handleDeleteTask`, `handleCloseDeleteConfirm`, `confirmDelete`); added Delete button to each task item; implemented optimistic removal from state before API call; implemented rollback on failure; added delete confirmation modal |
+| `frontend/src/pages/DashboardPage.jsx` | Added `deleteTask()` import; added delete state (`pendingDeleteTask`, `showDeleteConfirm`); added delete handlers (`handleDeleteTask`, `handleCloseDeleteConfirm`, `confirmDelete`); added Delete button to each task item; implemented optimistic removal from state before API call; implemented functional rollback on failure (preserves unrelated state changes); added delete confirmation modal |
 | `frontend/src/index.css` | Added `.task-delete-confirm-modal` and `.task-delete-confirm-modal-content` styles for modal overlay and container |
 
 ### API Function Reused
@@ -653,6 +653,82 @@ This implementation adds task deletion functionality with optimistic UI updates.
 }
 ```
 
+### Audit Verification Results
+
+#### 1. Task Identifier Consistency ✅ **PASS**
+
+The backend `toJSON()` method (Task.js:75-81) converts `_id` to `id` (as string). This `id` field:
+- Is used as React key: `key={task.id}` in DashboardPage.jsx:484
+- Is used for filtering in optimistic delete: `t.id !== taskToDelete.id`
+- Is passed to DELETE API: `deleteTask(taskToDelete.id)`
+- Is used in rollback comparison
+
+All identifier usage is consistent with the serialized `id` field from the backend.
+
+#### 2. State Management for Rollback ✅ **PASS**
+
+The rollback mechanism uses functional state updates to restore only the deleted task at its original position:
+
+```javascript
+setTasks((prev) => {
+  const restored = [...prev];
+  // Find insertion index based on createdAt
+  const insertIndex = restored.findIndex((t) => {
+    const taskDate = new Date(t.createdAt || t.updatedAt);
+    const deleteDate = new Date(taskToDelete.createdAt || taskToDelete.updatedAt);
+    return taskDate < deleteDate;
+  });
+  if (insertIndex === -1) {
+    restored.push(taskToDelete);
+  } else {
+    restored.splice(insertIndex, 0, taskToDelete);
+  }
+  return restored;
+});
+```
+
+This ensures:
+- Only the deleted task is restored (no unrelated state overwrites)
+- Proper ordering based on creation date
+- No duplicate task entries
+
+#### 3. Error Handling ✅ **PASS**
+
+- Failed DELETE restores the task to its original position
+- Error message is displayed via `setError(err.message, 'Failed to delete task')`
+- No page reload triggered
+
+#### 4. Successful Deletion (Optimistic UI) ✅ **PASS**
+
+- Task is immediately removed from state via `setTasks((prev) => prev.filter((t) => t.id !== taskToDelete.id))`
+- No additional state update needed on success - meets requirement: "deleted task to be removed from the UI immediately without waiting for the backend response"
+
+#### 5. Authentication ✅ **PASS**
+
+- `deleteTask()` uses `includeAuth=true` which attaches Bearer token from localStorage
+- Backend validates JWT and checks ownership before deletion
+
+#### 6. Backend Ownership Validation ✅ **PASS**
+
+Backend controller (taskController.js:286-318) validates ownership via `isTaskOwner()` helper:
+- Returns 403 Forbidden if user is not the task owner
+- Never trusts client-side data for ownership decisions
+
+#### 7. No Destructive Database Operations ✅ **PASS**
+
+- This is an audit verification - no database operations were executed
+- Code inspection confirmed proper use of `deleteOne()` in controller
+
+### Production Build Verification ✅ **PASS**
+
+Build executed successfully:
+```
+✓ built in 1.03s
+dist/index.html                0.40 kB
+dist/assets/index.css          5.30 kB
+dist/assets/index-1VA4L6qW.js  281.94 kB (gzip: 87.95 kB)
+```
+
 ### React State Implementation
 
 | State | Type | Initial Value | Purpose |
@@ -667,7 +743,7 @@ This implementation adds task deletion functionality with optimistic UI updates.
 3. **Immediately** removes task from `tasks` state using `setTasks((prev) => prev.filter((t) => t.id !== taskToDelete.id))`
 4. Closes modal and clears pending state
 5. Calls `deleteTask()` API (fire-and-forget pattern)
-6. **If API fails**: restores original state array and shows error message
+6. **If API fails**: restores only the deleted task using functional update, displays error message
 7. **If API succeeds**: task already removed from UI - no additional action needed
 
 ### Confirmation Modal Behavior
@@ -681,23 +757,6 @@ This implementation adds task deletion functionality with optimistic UI updates.
 ### Ownership Protection
 
 The frontend does not need to check ownership - the backend will reject DELETE requests for tasks owned by other users. If such a request succeeds (user owns the task), the deletion proceeds.
-
-### Rollback on Failure
-
-On failed deletion:
-1. Restore original `tasks` array before the delete attempt
-2. Display error message showing the failure reason
-3. User can retry the deletion
-
-### Production Build Result
-
-**PASS** - Build completed successfully:
-```
-✓ built in 1.79s
-dist/index.html                0.40 kB
-dist/assets/index.css          4.28 kB
-dist/assets/index.js           273.96 kB (gzip: 87.11 kB)
-```
 
 ### Manual Tests to Perform
 

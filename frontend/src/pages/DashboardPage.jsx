@@ -281,9 +281,7 @@ export default function DashboardPage() {
   async function confirmDelete() {
     if (!pendingDeleteTask) return;
 
-    // Store the task for potential rollback
     const taskToDelete = pendingDeleteTask;
-    const tasksBeforeDelete = [...tasks];
 
     // Optimistic update: immediately remove from UI
     setTasks((prev) => prev.filter((t) => t.id !== taskToDelete.id));
@@ -296,8 +294,24 @@ export default function DashboardPage() {
       await deleteTask(taskToDelete.id);
       // Success - task is already removed from UI
     } catch (err) {
-      // Rollback: restore original state
-      setTasks(tasksBeforeDelete);
+      // Rollback: restore only the deleted task using functional update
+      // This avoids overwriting any unrelated state changes that occurred
+      // while the DELETE request was pending
+      setTasks((prev) => {
+        const restored = [...prev];
+        // Find the correct insertion index to maintain order
+        const insertIndex = restored.findIndex((t) => {
+          const taskDate = new Date(t.createdAt || t.updatedAt);
+          const deleteDate = new Date(taskToDelete.createdAt || taskToDelete.updatedAt);
+          return taskDate < deleteDate;
+        });
+        if (insertIndex === -1) {
+          restored.push(taskToDelete);
+        } else {
+          restored.splice(insertIndex, 0, taskToDelete);
+        }
+        return restored;
+      });
       setError(err.message || 'Failed to delete task');
     }
   }

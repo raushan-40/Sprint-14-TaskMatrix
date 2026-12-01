@@ -5,7 +5,8 @@
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
-    "verify:user": "node src/scripts/verifyUserModel.js"
+    "verify:user": "node src/scripts/verifyUserModel.js",
+    "test:crud": "node src/scripts/testTaskCRUD.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

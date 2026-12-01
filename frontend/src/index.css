@@ -181,3 +181,182 @@ body {
   margin: 12px 0 0;
   color: #57606a;
 }
+
+.dashboard-loading,
+.dashboard-error,
+.dashboard-empty {
+  margin: 16px 0;
+  color: #57606a;
+}
+
+.dashboard-error {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.task-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.task-item {
+  background: #f4f6f9;
+  border: 1px solid #d8dee4;
+  border-radius: 8px;
+  padding: 16px;
+}
+
+.task-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.task-title {
+  margin: 0;
+  font-size: 1.1rem;
+  color: #161b22;
+  flex: 1;
+  min-width: 0;
+}
+
+.task-status {
+  margin: 0 0 8px;
+  color: #57606a;
+  font-size: 0.9rem;
+}
+
+.task-description {
+  margin: 0 0 12px;
+  color: #454b5a;
+  font-size: 0.95rem;
+  line-height: 1.4;
+}
+
+.task-footer {
+  display: flex;
+  gap: 24px;
+  font-size: 0.8rem;
+  color: #6a737d;
+}
+
+.task-priority {
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.task-priority--low {
+  background: #e6f4ff;
+  color: #1047a3;
+}
+
+.task-priority--medium {
+  background: #fffbe6;
+  color: #b28f00;
+}
+
+.task-priority--high {
+  background: #fff0f0;
+  color: #d53880;
+}
+
+.task-priority--critical {
+  background: #ffebe9;
+  color: #b3261e;
+}
+
+/* Task Create Form Styles */
+.task-create-form {
+  background: #f4f6f9;
+  border: 1px solid #d8dee4;
+  border-radius: 8px;
+  padding: 16px;
+  margin-bottom: 16px;
+}
+
+.task-create-form form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.form-row {
+  display: flex;
+  gap: 12px;
+}
+
+.form-row > .form-group {
+  flex: 1;
+}
+
+.form-group textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #c5ccd4;
+  border-radius: 6px;
+  font-size: 0.95rem;
+ resize: vertical;
+  font-family: inherit;
+}
+
+.form-group textarea:focus {
+  outline: 2px solid #1f4ed8;
+  outline-offset: 1px;
+}
+
+.form-group select {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #c5ccd4;
+  border-radius: 6px;
+  font-size: 0.95rem;
+  background: #ffffff;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.form-group select:focus {
+  outline: 2px solid #1f4ed8;
+  outline-offset: 1px;
+}
+
+.form-group input[type="date"] {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #c5ccd4;
+  border-radius: 6px;
+  font-size: 0.95rem;
+}
+
+.form-group input[type="date"]:focus {
+  outline: 2px solid #1f4ed8;
+  outline-offset: 1px;
+}
+
+.form-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.form-error {
+  color: #9b2c2c;
+  font-size: 0.9rem;
+  margin: 4px 0 0;
+  font-weight: 500;
+}
+
+.dashboard-header-between {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+}

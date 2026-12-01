@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { createTask, getAuthenticatedTasks, updateTask, deleteTask } from '../services/api';
+import { createTask, getAuthenticatedTasks, updateTask, deleteTask, createCheckoutSession } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 
 export default function DashboardPage() {
@@ -265,6 +265,9 @@ export default function DashboardPage() {
   const [pendingDeleteTask, setPendingDeleteTask] = useState(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
+  // Checkout state
+  const [isRedirecting, setIsRedirecting] = useState(false);
+
   // Handle opening delete confirmation
   function handleDeleteTask(task) {
     setPendingDeleteTask(task);
@@ -316,6 +319,28 @@ export default function DashboardPage() {
     }
   }
 
+  // Handle upgrade to Pro checkout
+  async function handleUpgradeToPro() {
+    if (isRedirecting) return;
+
+    setIsRedirecting(true);
+    setError(null);
+
+    try {
+      const data = await createCheckoutSession();
+
+      if (data && data.url && typeof data.url === 'string' && data.url.startsWith('https://checkout.stripe.com')) {
+        window.location.assign(data.url);
+      } else {
+        setError('Invalid checkout URL received from server');
+      }
+    } catch (err) {
+      setError(err.message || 'Failed to initiate checkout');
+    } finally {
+      setIsRedirecting(false);
+    }
+  }
+
   // Date formatting helper
   function formatDate(date) {
     if (!date) return '—';
@@ -353,9 +378,20 @@ export default function DashboardPage() {
           <h1 className="dashboard-brand">TaskMatrix</h1>
           <p className="dashboard-welcome">Welcome, {displayName}</p>
         </div>
-        <button type="button" className="secondary-btn" onClick={handleLogout}>
-          Logout
-        </button>
+        <div className="dashboard-header-actions">
+          <button
+            type="button"
+            className="secondary-btn"
+            onClick={handleUpgradeToPro}
+            disabled={isRedirecting || !isAuthenticated}
+            aria-label="Upgrade to Pro"
+          >
+            {isRedirecting ? 'Redirecting to checkout...' : 'Upgrade to Pro'}
+          </button>
+          <button type="button" className="secondary-btn" onClick={handleLogout}>
+            Logout
+          </button>
+        </div>
       </header>
 
       <section className="dashboard-card">

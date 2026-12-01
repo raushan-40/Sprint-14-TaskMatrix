@@ -161,3 +161,8 @@ export function updateTask(taskId, taskData) {
 export function deleteTask(taskId) {
   return deleteJson(`/api/tasks/${taskId}`, true);
 }
+
+// Payment Checkout endpoints (auth required)
+export function createCheckoutSession() {
+  return postJson('/api/payments/create-checkout-session', {}, true);
+}

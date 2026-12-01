@@ -1396,4 +1396,94 @@ dist/assets/index.js         282.55 kB (gzip: 88.16 kB)
 
 ---
 
+## Sprint 15 — Phase 3 Deployment Fix: Production CORS Origin Mismatch
+
+### Prompt (Sprint 15 Phase 3 Deployment Fix)
+
+# Sprint 15 — Deployment Fix
+# Production CORS Origin Mismatch
+
+The deployed frontend at `https://sprint-14-task-matrix-j5u80na5t-raushan5.vercel.app` fails `POST /api/auth/login` against the production backend `https://sprint-14-taskmatrix.onrender.com`. The browser console shows a CORS error: the request origin does not match the backend's allowed origin `https://sprint-14-task-matrix-ten.vercel.app`. Fix the backend CORS configuration with an explicit allowlist of trusted origins. Do not commit or push automatically. STOP after completing the CORS fix and reporting the results.
+
+### Root Cause
+
+`backend/src/server.js` allowed exactly one origin:
+
+```javascript
+const ALLOWED_ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
+```
+
+Render's `CLIENT_ORIGIN` was set to the primary Vercel domain (`https://sprint-14-task-matrix-ten.vercel.app`), so requests from the second Vercel deployment (`https://sprint-14-task-matrix-j5u80na5t-raushan5.vercel.app`) were rejected with `Not allowed by CORS`. A single-origin config cannot accommodate two deployed frontend origins.
+
+### Fix Applied — `backend/src/server.js`
+
+Replaced the single-origin config with an explicit three-origin allowlist and a dynamic origin callback:
+
+```javascript
+// CORS configuration with explicit allowlist of trusted origins
+const ALLOWED_ORIGINS = [
+  'http://localhost:5173',
+  'https://sprint-14-task-matrix-ten.vercel.app',
+  'https://sprint-14-task-matrix-j5u80na5t-raushan5.vercel.app',
+];
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      // Allow requests with no origin (like mobile apps, curl, etc.)
+      // or requests from trusted origins
+      if (!origin || ALLOWED_ORIGINS.includes(origin)) {
+        callback(null, true);
+      } else {
+        callback(new Error('Not allowed by CORS'));
+      }
+    },
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+  })
+);
+```
+
+### CORS Requirements Satisfied
+
+| Requirement | Implementation |
+|-------------|----------------|
+| Explicit allowlist, exactly three origins | Hardcoded `ALLOWED_ORIGINS` array — no wildcards |
+| Production domain as primary | `sprint-14-task-matrix-ten.vercel.app` listed; also used by `CLIENT_URL` for Stripe redirects |
+| Trusted origins only | Origin callback rejects any origin not in the allowlist with `Not allowed by CORS` |
+| OPTIONS preflight works | `cors` middleware answers preflights; `methods` includes OPTIONS; `allowedHeaders` includes `Authorization` and `Content-Type` (used by the JWT Bearer flow) |
+| CORS before routes | `app.use(cors(...))` remains before all `app.use('/api/...')` registrations |
+| No-origin requests still work | `!origin` check permits curl, mobile apps, server-to-server calls |
+
+### Verification Results ✅
+
+- `node --check src/server.js` → **Syntax OK**
+- Origin-callback logic test (extracted, 5 cases):
+  ```
+  New Vercel preview origin: ALLOWED
+  Primary Vercel prod origin: ALLOWED
+  Local dev origin: ALLOWED
+  Untrusted origin: BLOCKED
+  No Origin header (curl): ALLOWED
+  ```
+
+### Render Environment-Variable Changes
+
+**Key fact:** the new allowlist is hardcoded in `server.js` — `CLIENT_ORIGIN` is **no longer read** by the backend. No CORS-related environment variable is required on Render. Required actions:
+
+1. **Redeploy the Render service** (push the updated `server.js`; Render redeploys on push). The fix does not take effect until the new code is live.
+2. **`CLIENT_ORIGIN`** — may be left as-is (harmless, unused) or deleted from the Render environment for cleanliness. Changing/deleting it has no effect on CORS anymore.
+3. **`CLIENT_URL`** — keep set to `https://sprint-14-task-matrix-ten.vercel.app` (primary production domain). This drives Stripe checkout success/cancel redirect URLs, not CORS.
+4. **No changes** to `MONGODB_URI`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID`, or any Vercel variable.
+
+### Untouched (per requirements)
+
+- Auth/registration/login logic (`authRoutes`, `authController`, `authMiddleware`)
+- MongoDB configuration (`config/db.js`)
+- Stripe code (`paymentRoutes`, `paymentController`, `config/stripe.js`)
+- Task CRUD routes/controllers
+- No `.env` values printed or exposed; no commit or push performed
+
+---
+
 ## Sprint 15 — Phase 2F: Frontend-backend Integration Testing

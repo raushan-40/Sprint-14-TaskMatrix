@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { createTask, getAuthenticatedTasks } from '../services/api';
+import { createTask, getAuthenticatedTasks, updateTask, deleteTask } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 
 export default function DashboardPage() {
@@ -16,6 +16,18 @@ export default function DashboardPage() {
   const [isCreating, setIsCreating] = useState(false);
   const [createError, setCreateError] = useState(null);
   const [showCreateForm, setShowCreateForm] = useState(false);
+
+  // Edit task state
+  const [editingTask, setEditingTask] = useState(null);
+  const [isEditing, setIsEditing] = useState(false);
+  const [editError, setEditError] = useState(null);
+  const [editFormData, setEditFormData] = useState({
+    title: '',
+    description: '',
+    status: 'todo',
+    priority: 'medium',
+    dueDate: '',
+  });
 
   // Form state
   const [newTask, setNewTask] = useState({
@@ -56,7 +68,6 @@ export default function DashboardPage() {
   }
 
   function handleRetry() {
-    // Re-trigger fetch by clearing error - the useEffect will pick up isAuthenticated
     setError(null);
   }
 
@@ -153,6 +164,142 @@ export default function DashboardPage() {
   function toggleCreateForm() {
     setShowCreateForm((prev) => !prev);
     setCreateError(null);
+  }
+
+  // Handle opening edit modal
+  function handleEditTask(task) {
+    setEditingTask(task);
+    setEditFormData({
+      title: task.title || '',
+      description: task.description || '',
+      status: task.status || 'todo',
+      priority: task.priority || 'medium',
+      dueDate: task.dueDate ? new Date(task.dueDate).toISOString().split('T')[0] : '',
+    });
+    setEditError(null);
+  }
+
+  // Handle closing edit modal
+  function handleCloseEdit() {
+    setEditingTask(null);
+    setIsEditing(false);
+    setEditError(null);
+    setEditFormData({
+      title: '',
+      description: '',
+      status: 'todo',
+      priority: 'medium',
+      dueDate: '',
+    });
+  }
+
+  // Handle edit form input changes
+  function handleEditInputChange(e) {
+    const { name, value } = e.target;
+    setEditFormData((prev) => ({ ...prev, [name]: value }));
+  }
+
+  // Validate edit form before submission
+  function validateEditForm() {
+    if (!editFormData.title.trim() || editFormData.title.trim().length === 0) {
+      return 'Title is required';
+    }
+    if (editFormData.title.length > 200) {
+      return 'Title must be 200 characters or less';
+    }
+    if (editFormData.description && editFormData.description.length > 2000) {
+      return 'Description must be 2000 characters or less';
+    }
+    if (editFormData.dueDate && new Date(editFormData.dueDate) < new Date()) {
+      return 'Due date cannot be in the past';
+    }
+    return null;
+  }
+
+  // Handle edit form submission
+  async function handleUpdateTask(e) {
+    e.preventDefault();
+
+    const validationError = validateEditForm();
+    if (validationError) {
+      setEditError(validationError);
+      return;
+    }
+
+    if (!editingTask) return;
+
+    setIsEditing(true);
+    setEditError(null);
+
+    try {
+      const taskPayload = {
+        title: editFormData.title.trim(),
+        description: editFormData.description.trim() || '',
+        status: editFormData.status,
+        priority: editFormData.priority,
+      };
+
+      // Add dueDate only if provided
+      if (editFormData.dueDate) {
+        taskPayload.dueDate = new Date(editFormData.dueDate);
+      }
+
+      const data = await updateTask(editingTask.id, taskPayload);
+
+      // Optimistically update the task in local state
+      setTasks((prev) =>
+        prev.map((task) =>
+          task.id === editingTask.id ? { ...task, ...data.task } : task
+        )
+      );
+
+      handleCloseEdit();
+    } catch (err) {
+      setEditError(err.message || 'Failed to update task');
+    } finally {
+      setIsEditing(false);
+    }
+  }
+
+  // Delete task state
+  const [pendingDeleteTask, setPendingDeleteTask] = useState(null);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+
+  // Handle opening delete confirmation
+  function handleDeleteTask(task) {
+    setPendingDeleteTask(task);
+    setShowDeleteConfirm(true);
+  }
+
+  // Handle closing delete confirmation
+  function handleCloseDeleteConfirm() {
+    setPendingDeleteTask(null);
+    setShowDeleteConfirm(false);
+  }
+
+  // Handle deleting the task with optimistic update
+  async function confirmDelete() {
+    if (!pendingDeleteTask) return;
+
+    // Store the task for potential rollback
+    const taskToDelete = pendingDeleteTask;
+    const tasksBeforeDelete = [...tasks];
+
+    // Optimistic update: immediately remove from UI
+    setTasks((prev) => prev.filter((t) => t.id !== taskToDelete.id));
+
+    // Close confirmation
+    setShowDeleteConfirm(false);
+    setPendingDeleteTask(null);
+
+    try {
+      await deleteTask(taskToDelete.id);
+      // Success - task is already removed from UI
+    } catch (err) {
+      // Rollback: restore original state
+      setTasks(tasksBeforeDelete);
+      setError(err.message || 'Failed to delete task');
+    }
   }
 
   // Date formatting helper
@@ -340,6 +487,21 @@ export default function DashboardPage() {
                   <span className="task-created">
                     Created: {formatDate(task.createdAt)}
                   </span>
+                  <button
+                    type="button"
+                    className="secondary-btn"
+                    onClick={() => handleEditTask(task)}
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary-btn"
+                    onClick={() => handleDeleteTask(task)}
+                    aria-label="Delete task"
+                  >
+                    Delete
+                  </button>
                 </div>
               </div>
             ))}
@@ -353,6 +515,116 @@ export default function DashboardPage() {
           </p>
         )}
       </section>
+
+      {/* Edit Task Modal */}
+      {editingTask && (
+        <div className="task-edit-modal" onClick={handleCloseEdit}>
+          <div className="task-edit-modal-content" onClick={(e) => e.stopPropagation()}>
+            <h3>Edit Task</h3>
+            <form onSubmit={handleUpdateTask}>
+              <div className="form-group">
+                <label htmlFor="edit-title">Title *</label>
+                <input
+                  type="text"
+                  id="edit-title"
+                  name="title"
+                  value={editFormData.title}
+                  onChange={handleEditInputChange}
+                  placeholder="Task title"
+                  maxLength="200"
+                  required
+                />
+              </div>
+
+              <div className="form-group">
+                <label htmlFor="edit-description">Description</label>
+                <textarea
+                  id="edit-description"
+                  name="description"
+                  value={editFormData.description}
+                  onChange={handleEditInputChange}
+                  placeholder="Task description (optional)"
+                  rows="3"
+                  maxLength="2000"
+                />
+              </div>
+
+              <div className="form-row">
+                <div className="form-group">
+                  <label htmlFor="edit-status">Status</label>
+                  <select
+                    id="edit-status"
+                    name="status"
+                    value={editFormData.status}
+                    onChange={handleEditInputChange}
+                  >
+                    {STATUS_OPTIONS.map((s) => (
+                      <option key={s} value={s}>{getStatusLabel(s)}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="form-group">
+                  <label htmlFor="edit-priority">Priority</label>
+                  <select
+                    id="edit-priority"
+                    name="priority"
+                    value={editFormData.priority}
+                    onChange={handleEditInputChange}
+                  >
+                    {PRIORITY_OPTIONS.map((p) => (
+                      <option key={p} value={p}>{getPriorityLabel(p)}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="form-group">
+                <label htmlFor="edit-dueDate">Due Date (optional)</label>
+                <input
+                  type="date"
+                  id="edit-dueDate"
+                  name="dueDate"
+                  value={editFormData.dueDate}
+                  onChange={handleEditInputChange}
+                />
+              </div>
+
+              {editError && (
+                <p className="form-error">{editError}</p>
+              )}
+
+              <div className="form-actions">
+                <button type="submit" className="primary-btn" disabled={isEditing}>
+                  {isEditing ? 'Updating...' : 'Update Task'}
+                </button>
+                <button type="button" className="secondary-btn" onClick={handleCloseEdit}>
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {showDeleteConfirm && pendingDeleteTask && (
+        <div className="task-delete-confirm-modal" onClick={handleCloseDeleteConfirm}>
+          <div className="task-delete-confirm-modal-content" onClick={(e) => e.stopPropagation()}>
+            <h3>Delete Task</h3>
+            <p>Are you sure you want to delete the task "<strong>{pendingDeleteTask.title}</strong>"?</p>
+            <p>This action cannot be undone.</p>
+            <div className="form-actions">
+              <button type="button" className="secondary-btn" onClick={handleCloseDeleteConfirm}>
+                Cancel
+              </button>
+              <button type="button" className="secondary-btn" onClick={confirmDelete}>
+                Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

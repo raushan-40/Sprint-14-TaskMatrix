@@ -166,3 +166,8 @@ export function deleteTask(taskId) {
 export function createCheckoutSession() {
   return postJson('/api/payments/create-checkout-session', {}, true);
 }
+
+// AI endpoints (auth required)
+export function suggestTaskSubsteps(payload) {
+  return postJson('/api/ai/suggest', payload, true);
+}

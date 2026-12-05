@@ -2,10 +2,25 @@ const mongoose = require('mongoose');
 const Task = require('../models/Task');
 
 /**
- * Helper to validate MongoDB ObjectId
+ * Helper to validate MongoDB ObjectId format (24 hex characters)
  */
 function isValidObjectId(id) {
-  return mongoose.Types.ObjectId.isValid(id);
+  return mongoose.Types.ObjectId.isValid(id) && String(id).length === 24;
+}
+
+/**
+ * Helper to safely convert a string to ObjectId
+ * Returns null if conversion would fail
+ */
+function safeObjectId(id) {
+  if (!id || !isValidObjectId(id)) {
+    return null;
+  }
+  try {
+    return new mongoose.Types.ObjectId(id);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -23,45 +38,10 @@ async function createTask(req, res, next) {
   try {
     const userId = req.user.userId;
 
-    // Extract and validate input
-    const title = typeof req.body.title === 'string' ? req.body.title.trim() : '';
-    const description =
-      typeof req.body.description === 'string' ? req.body.description.trim() : '';
-    const status = req.body.status || 'todo';
-    const priority = req.body.priority || 'medium';
-    const projectId = req.body.projectId
-      ? mongoose.Types.ObjectId(req.body.projectId)
-      : null;
-    const assigneeId = req.body.assigneeId ? mongoose.Types.ObjectId(req.body.assigneeId) : null;
-    const dueDate = req.body.dueDate ? new Date(req.body.dueDate) : null;
-    const position = req.body.position || 0;
-
-    // Validate title (required)
-    if (!title || title.length === 0) {
-      return res.status(400).json({ message: 'Task title is required' });
-    }
-
-    // Validate status
-    const validStatuses = ['todo', 'in-progress', 'review', 'done'];
-    if (status !== 'todo' && !validStatuses.includes(status)) {
-      return res.status(400).json({ message: 'Invalid task status' });
-    }
-
-    // Validate priority
-    const validPriorities = ['low', 'medium', 'high', 'critical'];
-    if (priority !== 'medium' && !validPriorities.includes(priority)) {
-      return res.status(400).json({ message: 'Invalid task priority' });
-    }
-
-    // Validate dueDate if provided
-    if (dueDate && (isNaN(dueDate.getTime()) || dueDate instanceof Date === false)) {
-      return res.status(400).json({ message: 'Invalid due date' });
-    }
-
-    // Validate position
-    if (typeof position !== 'number' || position < 0) {
-      return res.status(400).json({ message: 'Invalid position value' });
-    }
+    // Input has already been validated and sanitized by the Zod middleware
+    // req.body contains trimmed strings, normalized null values, and proper types
+    const { title, description, status, priority, projectId, assigneeId, dueDate, position } =
+      req.body;
 
     // Create task with authorId from authenticated user
     const task = await Task.create({
@@ -69,11 +49,11 @@ async function createTask(req, res, next) {
       description,
       status,
       priority,
-      projectId,
-      assigneeId,
+      projectId: projectId ?? null,
+      assigneeId: assigneeId ?? null,
       authorId: userId, // ALWAYS from req.user, never from request body
-      dueDate,
-      position,
+      dueDate: dueDate ?? null,
+      position: position ?? 0,
     });
 
     return res.status(201).json({
@@ -81,12 +61,6 @@ async function createTask(req, res, next) {
       task,
     });
   } catch (err) {
-    if (err.name === 'ValidationError') {
-      return res.status(400).json({ message: err.message });
-    }
-    if (err instanceof mongoose.Error.CastError) {
-      return res.status(400).json({ message: 'Invalid ID format' });
-    }
     return next(err);
   }
 }
@@ -142,9 +116,6 @@ async function getTaskById(req, res, next) {
       task,
     });
   } catch (err) {
-    if (err instanceof mongoose.Error.CastError) {
-      return res.status(400).json({ message: 'Invalid task ID' });
-    }
     return next(err);
   }
 }
@@ -175,93 +146,20 @@ async function updateTask(req, res, next) {
       return res.status(403).json({ message: 'You can only update your own tasks' });
     }
 
-    // Extract and validate input fields
-    const updateData = {};
+    // Input has already been validated and sanitized by the Zod middleware
+    // Only update fields that were provided
+    const { title, description, status, priority, projectId, assigneeId, dueDate, position } =
+      req.body;
 
-    if (req.body.title !== undefined) {
-      const title = typeof req.body.title === 'string' ? req.body.title.trim() : '';
-      if (!title || title.length === 0) {
-        return res.status(400).json({ message: 'Task title cannot be empty' });
-      }
-      if (title.length > 200) {
-        return res.status(400).json({ message: 'Task title must be at most 200 characters' });
-      }
-      updateData.title = title;
-    }
+    if (title !== undefined) task.title = title;
+    if (description !== undefined) task.description = description;
+    if (status !== undefined) task.status = status;
+    if (priority !== undefined) task.priority = priority;
+    if (projectId !== undefined) task.projectId = projectId;
+    if (assigneeId !== undefined) task.assigneeId = assigneeId;
+    if (dueDate !== undefined) task.dueDate = dueDate;
+    if (position !== undefined) task.position = position;
 
-    if (req.body.description !== undefined) {
-      const description =
-        typeof req.body.description === 'string' ? req.body.description.trim() : '';
-      if (description.length > 2000) {
-        return res.status(400).json({ message: 'Task description must be at most 2000 characters' });
-      }
-      updateData.description = description;
-    }
-
-    if (req.body.status !== undefined) {
-      const validStatuses = ['todo', 'in-progress', 'review', 'done'];
-      if (!validStatuses.includes(req.body.status)) {
-        return res.status(400).json({ message: 'Invalid task status' });
-      }
-      updateData.status = req.body.status;
-    }
-
-    if (req.body.priority !== undefined) {
-      const validPriorities = ['low', 'medium', 'high', 'critical'];
-      if (!validPriorities.includes(req.body.priority)) {
-        return res.status(400).json({ message: 'Invalid task priority' });
-      }
-      updateData.priority = req.body.priority;
-    }
-
-    if (req.body.projectId !== undefined) {
-      if (req.body.projectId === null || req.body.projectId === '') {
-        updateData.projectId = null;
-      } else {
-        if (!isValidObjectId(req.body.projectId)) {
-          return res.status(400).json({ message: 'Invalid project ID' });
-        }
-        updateData.projectId = mongoose.Types.ObjectId(req.body.projectId);
-      }
-    }
-
-    if (req.body.assigneeId !== undefined) {
-      if (req.body.assigneeId === null || req.body.assigneeId === '') {
-        updateData.assigneeId = null;
-      } else {
-        if (!isValidObjectId(req.body.assigneeId)) {
-          return res.status(400).json({ message: 'Invalid assignee ID' });
-        }
-        updateData.assigneeId = mongoose.Types.ObjectId(req.body.assigneeId);
-      }
-    }
-
-    if (req.body.dueDate !== undefined) {
-      if (req.body.dueDate === null || req.body.dueDate === '') {
-        updateData.dueDate = null;
-      } else {
-        const dueDate = new Date(req.body.dueDate);
-        if (isNaN(dueDate.getTime())) {
-          return res.status(400).json({ message: 'Invalid due date' });
-        }
-        updateData.dueDate = dueDate;
-      }
-    }
-
-    if (req.body.position !== undefined) {
-      const position = Number(req.body.position);
-      if (isNaN(position) || position < 0) {
-        return res.status(400).json({ message: 'Invalid position value' });
-      }
-      updateData.position = position;
-    }
-
-    // NEVER allow updating authorId - ownership must remain unchanged
-    // The following line intentionally does nothing to prevent ownership transfer:
-    // Update does NOT include: updateData.authorId = req.user.userId;
-
-    // Update the task
-    Object.assign(task, updateData);
     await task.save();
 
     return res.status(200).json({
@@ -269,12 +167,6 @@ async function updateTask(req, res, next) {
       task,
     });
   } catch (err) {
-    if (err.name === 'ValidationError') {
-      return res.status(400).json({ message: err.message });
-    }
-    if (err instanceof mongoose.Error.CastError) {
-      return res.status(400).json({ message: 'Invalid ID format' });
-    }
     return next(err);
   }
 }
@@ -311,9 +203,6 @@ async function deleteTask(req, res, next) {
       message: 'Task deleted successfully',
     });
   } catch (err) {
-    if (err instanceof mongoose.Error.CastError) {
-      return res.status(400).json({ message: 'Invalid task ID' });
-    }
     return next(err);
   }
 }

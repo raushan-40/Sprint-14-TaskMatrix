@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { createTask, getAuthenticatedTasks, updateTask, deleteTask, createCheckoutSession } from '../services/api';
+import { createTask, getAuthenticatedTasks, updateTask, deleteTask, createCheckoutSession, suggestTaskSubsteps } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 
 export default function DashboardPage() {
@@ -37,6 +37,11 @@ export default function DashboardPage() {
     priority: 'medium',
     dueDate: '',
   });
+
+  // AI sub-step generation state
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState(null);
+  const [aiSuggestions, setAiSuggestions] = useState(null);
 
   // Fetch tasks when authenticated
   useEffect(() => {
@@ -131,6 +136,10 @@ export default function DashboardPage() {
       // Optimistically add the new task to the local state
       setTasks((prev) => [data.task, ...prev]);
 
+      // Clear AI state on successful task creation
+      setAiSuggestions(null);
+      setAiError(null);
+
       // Reset form
       setNewTask({
         title: '',
@@ -151,6 +160,8 @@ export default function DashboardPage() {
   function handleCancelCreate() {
     setShowCreateForm(false);
     setCreateError(null);
+    setAiSuggestions(null);
+    setAiError(null);
     setNewTask({
       title: '',
       description: '',
@@ -341,6 +352,48 @@ export default function DashboardPage() {
     }
   }
 
+  // Handle AI sub-step generation
+  async function handleGenerateSubsteps() {
+    if (aiLoading) return;
+
+    const title = newTask.title.trim();
+    if (!title) {
+      setAiError('Please enter a task title first');
+      return;
+    }
+
+    setAiLoading(true);
+    setAiError(null);
+    setAiSuggestions(null);
+
+    try {
+      const payload = { title };
+      if (newTask.description && newTask.description.trim()) {
+        payload.description = newTask.description.trim();
+      }
+
+      const data = await suggestTaskSubsteps(payload);
+      const substeps = data && data.data && Array.isArray(data.data.substeps) ? data.data.substeps : [];
+
+      if (substeps.length === 0) {
+        setAiError('No suggestions were generated. Try adding more detail to the task.');
+      } else {
+        setAiSuggestions(substeps);
+      }
+    } catch (err) {
+      const message = err && err.message ? err.message : 'Failed to generate suggestions';
+      setAiError(message);
+    } finally {
+      setAiLoading(false);
+    }
+  }
+
+  // Dismiss AI suggestions
+  function handleDismissSuggestions() {
+    setAiSuggestions(null);
+    setAiError(null);
+  }
+
   // Date formatting helper
   function formatDate(date) {
     if (!date) return '—';
@@ -481,6 +534,50 @@ export default function DashboardPage() {
 
               {createError && (
                 <p className="form-error">{createError}</p>
+              )}
+
+              {/* AI Sub-step Generation */}
+              <div className="ai-section">
+                <button
+                  type="button"
+                  className="secondary-btn ai-btn"
+                  onClick={handleGenerateSubsteps}
+                  disabled={aiLoading || !newTask.title.trim()}
+                  aria-busy={aiLoading}
+                >
+                  {aiLoading ? 'Generating...' : 'Generate AI Sub-steps'}
+                </button>
+              </div>
+
+              {/* AI Suggestions Display */}
+              {aiError && (
+                <p className="form-error ai-error">{aiError}</p>
+              )}
+
+              {aiSuggestions && aiSuggestions.length > 0 && (
+                <div className="ai-suggestions">
+                  <div className="ai-suggestions-header">
+                    <span>Suggested Sub-steps</span>
+                    <button
+                      type="button"
+                      className="ai-dismiss-btn"
+                      onClick={handleDismissSuggestions}
+                      aria-label="Dismiss suggestions"
+                    >
+                      ×
+                    </button>
+                  </div>
+                  <ul className="ai-suggestions-list">
+                    {aiSuggestions.map((substep, index) => (
+                      <li key={index} className="ai-suggestion-item">
+                        <div className="ai-suggestion-title">{substep.title}</div>
+                        {substep.description && (
+                          <div className="ai-suggestion-description">{substep.description}</div>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               )}
 
               <div className="form-actions">

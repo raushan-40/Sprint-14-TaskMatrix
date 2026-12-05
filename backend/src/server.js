@@ -9,6 +9,10 @@ const connectDB = require('./config/db');
 const authRoutes = require('./routes/authRoutes');
 const taskRoutes = require('./routes/taskRoutes');
 const paymentRoutes = require('./routes/paymentRoutes');
+const aiRoutes = require('./routes/aiRoutes');
+
+// Zod validation error detector
+const { ZodError } = require('zod');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -39,16 +43,51 @@ app.use(express.json());
 app.use('/api/auth', authRoutes);
 app.use('/api/tasks', taskRoutes);
 app.use('/api/payments', paymentRoutes);
+app.use('/api/ai', aiRoutes);
 
 app.use((req, res) => {
-  res.status(404).json({ message: 'Route not found' });
+  res.status(404).json({
+    success: false,
+    message: 'Route not found',
+    errors: [],
+  });
 });
 
 app.use((err, req, res, next) => {
-  const statusCode = err.statusCode || 500;
-  console.error(`Request error (${statusCode}): ${err.message}`);
+  let statusCode = err.statusCode || 500;
+  const isClientError = statusCode >= 400 && statusCode < 500;
+
+  // Mongoose ValidationError
+  if (err.name === 'ValidationError') {
+    statusCode = 400;
+  }
+
+  // Mongoose CastError (invalid ObjectId)
+  if (err.name === 'CastError') {
+    statusCode = 400;
+  }
+
+  // Zod validation error
+  if (err instanceof ZodError) {
+    statusCode = 400;
+  }
+
+  // MongoDB duplicate key error (e.g., unique email constraint violation)
+  if (err.code === 11000) {
+    statusCode = 409;
+  }
+
+  // Generic server error for 500+
+  if (statusCode >= 500) {
+    console.error(`Server error (${statusCode}):`, err.message);
+  } else {
+    console.error(`Request error (${statusCode}):`, err.message);
+  }
+
   res.status(statusCode).json({
+    success: false,
     message: statusCode >= 500 ? 'Internal server error' : err.message,
+    errors: Array.isArray(err.errors) ? err.errors : [],
   });
 });
 

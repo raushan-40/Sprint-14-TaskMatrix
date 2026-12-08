@@ -9,7 +9,12 @@
     "test:crud": "node src/scripts/testTaskCRUD.js",
     "test:validation": "node src/scripts/testValidationSchemas.js",
     "test:integration": "node src/scripts/testPhase1D.js",
-    "test:ai": "node src/scripts/testAiFeatures.js"
+    "test:ai": "node src/scripts/testAiFeatures.js",
+    "test:cors": "node src/scripts/testCorsOrigins.js",
+    "test:retry": "node src/scripts/testAiRetry.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
   },
   "dependencies": {
     "@google/genai": "^3.7.0",

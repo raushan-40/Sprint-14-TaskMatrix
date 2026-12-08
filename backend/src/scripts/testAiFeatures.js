@@ -12,6 +12,7 @@ const testResults = {
   aiSchema: { passed: 0, failed: 0, tests: [] },
   aiService: { passed: 0, failed: 0, tests: [] },
   aiController: { passed: 0, failed: 0, tests: [] },
+  aiModel: { passed: 0, failed: 0, tests: [] },
 };
 
 function recordResult(category, testName, success, message) {
@@ -213,7 +214,7 @@ async function testAiService() {
   // When GEMINI_API_KEY is set, the service will attempt to call Gemini
   // Without a real API key, it will fail but in a controlled way
   process.env.GEMINI_API_KEY = 'test-mock-key';
-  process.env.GEMINI_MODEL = 'gemini-1.5-flash';
+  process.env.GEMINI_MODEL = 'gemini-3.8-flash';
 
   delete require.cache[require.resolve('../config/gemini')];
   delete require.cache[require.resolve('../services/aiService')];
@@ -229,6 +230,41 @@ async function testAiService() {
     // Network errors are expected with test key
     recordResult('aiService', 'With API key, service attempts Gemini call', true, 'Service attempted Gemini API (expected network error)');
   }
+}
+
+/**
+ * Test AI Model Configuration
+ */
+async function testAiModelConfig() {
+  console.log('\n=== Testing AI Model Configuration ===\n');
+
+  // Test 1: Default model when GEMINI_MODEL not set
+  delete process.env.GEMINI_MODEL;
+  delete require.cache[require.resolve('../config/gemini')];
+
+  const defaultConfig = require('../config/gemini').getGeminiConfig();
+  recordResult('aiModel', 'Default model is gemini-3.8-flash',
+    defaultConfig.modelName === 'gemini-3.8-flash',
+    `Got: ${defaultConfig.modelName}`);
+
+  // Test 2: Custom model from environment (trimmed)
+  process.env.GEMINI_MODEL = '  gemini-pro  ';
+  delete require.cache[require.resolve('../config/gemini')];
+
+  const customConfig = require('../config/gemini').getGeminiConfig();
+  // With invalid API key, modelName should still be trimmed
+  recordResult('aiModel', 'Model name is trimmed of whitespace',
+    customConfig.modelName === 'gemini-pro',
+    `Got: ${customConfig.modelName}`);
+
+  // Test 3: Trailing slashes stripped (handles malformed input)
+  process.env.GEMINI_MODEL = 'gemini-1.5-pro/';
+  delete require.cache[require.resolve('../config/gemini')];
+
+  const slashConfig = require('../config/gemini').getGeminiConfig();
+  recordResult('aiModel', 'Trailing slashes stripped from model name',
+    !slashConfig.modelName.endsWith('/'),
+    `Got: ${slashConfig.modelName}`);
 }
 
 /**
@@ -258,6 +294,7 @@ async function runTests() {
 
   await testAiSchema();
   await testAiResponseSchema();
+  await testAiModelConfig();
   await testAiService();
   await testAiController();
 

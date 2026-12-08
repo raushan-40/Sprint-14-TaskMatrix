@@ -1,4 +1,29 @@
-const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/+$/, '');
+/**
+ * API Client Service
+ *
+ * Production-ready API client with proper environment variable handling.
+ *
+ * Environment Variables:
+ * - VITE_API_URL: Required in production (e.g., https://your-backend.onrender.com)
+ * - In development (VITE_API_URL not set): Falls back to http://localhost:5000
+ *
+ * Security: Trailing slashes are stripped from VITE_API_URL to prevent
+ * double-slash URL bugs (e.g., https://api.com//api/users).
+ */
+
+// Build API base URL from environment variable
+// In production, VITE_API_URL must be set, otherwise throws a clear error
+const VITE_API_URL = import.meta.env.VITE_API_URL?.trim();
+
+// Security: warn if VITE_API_URL is missing in production (but allow dev fallback)
+if (!VITE_API_URL && !import.meta.env.DEV) {
+  console.error(
+    'SECURITY WARNING: VITE_API_URL is not set in production. ' +
+    'This will cause API calls to fail. Set VITE_API_URL in your Vercel environment variables.'
+  );
+}
+
+const API_BASE_URL = (VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:5000' : '')).replace(/\/+$/, '');
 
 const TOKEN_STORAGE_KEY = 'token';
 

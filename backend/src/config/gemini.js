@@ -15,8 +15,8 @@ const { GoogleGenAI } = require('@google/genai');
  */
 function getGeminiConfig() {
   const apiKey = process.env.GEMINI_API_KEY;
-  // Use gemini-1.5-flash as the default model (supported by Google AI Studio)
-  const modelName = process.env.GEMINI_MODEL || 'gemini-1.5-flash';
+  // Use gemini-3.8-flash as the default model (Google AI Studio default)
+  const modelName = (process.env.GEMINI_MODEL || 'gemini-3.8-flash').trim().replace(/\/+$/, '');
 
   if (!apiKey || apiKey === 'replace_with_google_ai_studio_api_key' || apiKey === '') {
     return {
